@@ -1,0 +1,20 @@
+{% extends "social/base.html" %}
+{% block title %}Log in · Snapbond{% endblock %}
+{% block content %}
+<section class="form-page auth-page card">
+  <span class="form-icon" aria-hidden="true">✳</span>
+  <p class="eyebrow">GOOD TO SEE YOU</p>
+  <h1>Welcome back</h1>
+  <p class="form-intro">Log in to catch up with your community.</p>
+  <form method="post" class="site-form">
+    {% csrf_token %}
+    {% if form.non_field_errors %}<div class="form-errors">{{ form.non_field_errors }}</div>{% endif %}
+    {% for field in form %}
+      <div class="form-field"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}</div>
+    {% endfor %}
+    <input type="hidden" name="next" value="{{ request.GET.next }}">
+    <button class="button button-wide" type="submit">Log in</button>
+  </form>
+  <p class="form-switch">New around here? <a href="{% url 'register' %}">Create an account</a></p>
+</section>
+{% endblock %}

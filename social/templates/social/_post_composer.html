@@ -1,0 +1,21 @@
+<form class="composer card" action="{% url 'create_post' %}" method="post" enctype="multipart/form-data" data-image-form>
+  {% csrf_token %}
+  <input type="hidden" name="next" value="{{ next }}">
+  <label for="{{ form.body.id_for_label }}">Share something with your community</label>
+  {{ form.body }}
+  {% for error in form.body.errors %}<div class="field-error">{{ error }}</div>{% endfor %}
+  {% for error in form.image.errors %}<div class="field-error">{{ error }}</div>{% endfor %}
+  {% for error in form.non_field_errors %}<div class="field-error">{{ error }}</div>{% endfor %}
+  <div class="composer-bottom">
+    <label class="image-picker" for="{{ form.image.id_for_label }}">
+      <span aria-hidden="true">▧</span> Add a photo
+      {{ form.image }}
+    </label>
+    <span>Text, a photo, or both.</span>
+    <button class="button" type="submit">Share post <span aria-hidden="true">↗</span></button>
+  </div>
+  <div class="image-preview" data-image-preview hidden>
+    <img data-image-preview-img alt="Preview of the selected post image">
+    <button class="quiet-link danger-link" type="button" data-remove-image>Remove photo</button>
+  </div>
+</form>

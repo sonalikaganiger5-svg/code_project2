@@ -1,0 +1,15 @@
+{% extends "social/base.html" %}
+{% block title %}Edit post · Snapbond{% endblock %}
+{% block content %}
+<section class="form-page card">
+  <p class="eyebrow">YOUR WORDS</p>
+  <h1>Edit your post</h1>
+  <form method="post" enctype="multipart/form-data" class="site-form">
+    {% csrf_token %}
+    <div class="form-field"><label for="{{ form.body.id_for_label }}">Post</label>{{ form.body }}{% for error in form.body.errors %}<small class="field-error">{{ error }}</small>{% endfor %}</div>
+    <div class="form-field"><label for="{{ form.image.id_for_label }}">Image (optional)</label>{% if post.image %}<img class="post-image edit-image-preview" src="{{ post.image.url }}" alt="Current post image">{% endif %}{{ form.image }}{% for error in form.image.errors %}<small class="field-error">{{ error }}</small>{% endfor %}</div>
+    {% for error in form.non_field_errors %}<small class="field-error">{{ error }}</small>{% endfor %}
+    <div class="form-actions"><button class="button" type="submit">Save post</button><a class="quiet-link" href="{% url 'profile' user.username %}">Cancel</a></div>
+  </form>
+</section>
+{% endblock %}

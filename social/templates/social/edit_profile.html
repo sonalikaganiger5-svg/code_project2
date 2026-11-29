@@ -1,0 +1,21 @@
+{% extends "social/base.html" %}
+{% block title %}Edit profile · Snapbond{% endblock %}
+{% block content %}
+<section class="form-page card">
+  <p class="eyebrow">MAKE IT YOURS</p>
+  <h1>Edit your profile</h1>
+  <p class="form-intro">Add a little detail so your community can get to know you.</p>
+  <form method="post" enctype="multipart/form-data" class="site-form">
+    {% csrf_token %}
+    {% for field in form %}
+      <div class="form-field">
+        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {{ field }}
+        {% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}
+        {% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}
+      </div>
+    {% endfor %}
+    <div class="form-actions"><button class="button" type="submit">Save changes</button><a class="quiet-link" href="{% url 'profile' user.username %}">Cancel</a></div>
+  </form>
+</section>
+{% endblock %}

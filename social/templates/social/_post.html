@@ -1,0 +1,52 @@
+<article class="post-card">
+  <div class="post-topline">
+    <a class="author-link" href="{% url 'profile' post.author.username %}">
+      {% include "social/_avatar.html" with profile=post.author.profile username=post.author.username size="small" %}
+      <span><strong>{{ post.author.username }}</strong><time datetime="{{ post.created_at|date:'c' }}">{{ post.created_at|date:"M j, Y · g:i a" }}</time></span>
+    </a>
+    {% if user == post.author %}
+      <div class="post-menu">
+        <a class="quiet-link" href="{% url 'edit_post' post.pk %}">Edit</a>
+        <form action="{% url 'delete_post' post.pk %}" method="post" class="inline-form" data-confirm="Delete this post? This can't be undone.">
+          {% csrf_token %}
+          <input type="hidden" name="next" value="{{ request.path }}">
+          <button class="quiet-link danger-link" type="submit">Delete</button>
+        </form>
+      </div>
+    {% endif %}
+  </div>
+  {% if post.body %}<p class="post-body">{{ post.body|linebreaksbr }}</p>{% endif %}
+  {% if post.image %}<img class="post-image" src="{{ post.image.url }}" alt="Image shared by {{ post.author.username }}" loading="lazy">{% endif %}
+  <div class="post-stats"><span>{{ post.like_count|default_if_none:0 }} likes</span><span>{{ post.comment_count|default_if_none:0 }} comments</span></div>
+  <div class="post-actions">
+    {% if user.is_authenticated %}
+      <form action="{% url 'toggle_like' post.pk %}" method="post">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.path }}">
+        <button class="action-button {% if post.liked_by_user %}is-liked{% endif %}" type="submit" aria-label="{% if post.liked_by_user %}Unlike{% else %}Like{% endif %} this post">
+          <span aria-hidden="true">{% if post.liked_by_user %}♥{% else %}♡{% endif %}</span> {% if post.liked_by_user %}Liked{% else %}Like{% endif %}
+        </button>
+      </form>
+    {% else %}
+      <a class="action-button" href="{% url 'login' %}?next={{ request.path }}">♡ Like</a>
+    {% endif %}
+  </div>
+  {% with comments=post.comments.all %}
+    {% if comments %}
+      <div class="comments">
+        {% for comment in comments %}
+          <p class="comment"><a href="{% url 'profile' comment.author.username %}"><strong>{{ comment.author.username }}</strong></a> {{ comment.body }}</p>
+        {% endfor %}
+      </div>
+    {% endif %}
+  {% endwith %}
+  {% if user.is_authenticated %}
+    <form class="comment-form" action="{% url 'add_comment' post.pk %}" method="post">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ request.path }}">
+      <label class="sr-only" for="comment-{{ post.pk }}">Write a comment</label>
+      <input id="comment-{{ post.pk }}" name="body" maxlength="500" placeholder="Write a comment..." required>
+      <button type="submit">Send</button>
+    </form>
+  {% endif %}
+</article>

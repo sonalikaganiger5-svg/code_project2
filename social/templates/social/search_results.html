@@ -1,0 +1,48 @@
+{% extends "social/base.html" %}
+{% block title %}Search people · Snapbond{% endblock %}
+{% block content %}
+<section class="search-page">
+  <div class="section-heading">
+    <div><p class="eyebrow">FIND YOUR PEOPLE</p><h1>Search people</h1></div>
+    <span class="heading-sparkle" aria-hidden="true">✷</span>
+  </div>
+  <form class="search-page-form card" action="{% url 'search_people' %}" method="get" role="search">
+    <label class="sr-only" for="people-search-page">Search by username or name</label>
+    <input id="people-search-page" type="search" name="q" value="{{ query }}" placeholder="Try a username or name..." autofocus>
+    <button class="button" type="submit">Search</button>
+  </form>
+  {% if query %}
+    <p class="search-summary">People matching <strong>“{{ query }}”</strong></p>
+    <div class="people-list">
+      {% for person in people %}
+        <article class="person-card card">
+          <a class="person-info" href="{% url 'profile' person.username %}">
+            {% include "social/_avatar.html" with profile=person.profile username=person.username size="small" %}
+            <span>
+              <strong>{{ person.get_full_name|default:person.username }}</strong>
+              <span class="person-username">@{{ person.username }}</span>
+            </span>
+          </a>
+          {% if user.is_authenticated %}
+            {% if user == person %}
+              <a class="button button-outline button-small" href="{% url 'profile' person.username %}">Your profile</a>
+            {% else %}
+              <form action="{% url 'toggle_follow' person.username %}" method="post">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                <button class="button {% if person.is_following %}button-outline{% endif %} button-small" type="submit">{% if person.is_following %}Following · Unfollow{% else %}Follow{% endif %}</button>
+              </form>
+            {% endif %}
+          {% else %}
+            <a class="button button-small" href="{% url 'login' %}?next={{ request.get_full_path|urlencode }}">Follow</a>
+          {% endif %}
+        </article>
+      {% empty %}
+        <div class="empty-state card"><span class="empty-icon" aria-hidden="true">⌕</span><h2>No people found</h2><p>Try a different username or name.</p></div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="empty-state card"><span class="empty-icon" aria-hidden="true">⌕</span><h2>Find your people</h2><p>Search registered members by username or name.</p></div>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,5 @@
+{% if profile.picture %}
+  <img class="avatar {% if size %}avatar-{{ size }}{% endif %}" src="{{ profile.picture.url }}" alt="{{ username }}'s profile picture">
+{% else %}
+  <span class="avatar avatar-placeholder {% if size %}avatar-{{ size }}{% endif %}" aria-label="{{ username }}'s profile picture">{{ username|first|upper }}</span>
+{% endif %}
