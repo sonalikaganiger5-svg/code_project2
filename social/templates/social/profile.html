@@ -11,7 +11,11 @@
     </div>
   </div>
   <div class="profile-side">
-    <div class="profile-counts"><div><strong>{{ posts.count }}</strong><span>posts</span></div><div><strong>{{ follower_count }}</strong><span>followers</span></div><div><strong>{{ following_count }}</strong><span>following</span></div></div>
+    <div class="profile-counts">
+      <div><strong>{{ posts.count }}</strong><span>posts</span></div>
+      <a href="{% url 'profile_followers' profile_user.username %}"><strong>{{ follower_count }}</strong><span>followers</span></a>
+      <a href="{% url 'profile_following' profile_user.username %}"><strong>{{ following_count }}</strong><span>following</span></a>
+    </div>
     {% if user == profile_user %}
       <a class="button button-outline" href="{% url 'edit_profile' %}">Edit profile</a>
     {% elif user.is_authenticated %}

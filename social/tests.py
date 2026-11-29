@@ -175,6 +175,63 @@ class SocialFeaturesTests(TestCase):
         self.alice.profile.refresh_from_db()
         self.assertEqual(self.alice.profile.bio, "Hello, friends!")
 
+    def test_profile_picture_upload_is_saved_and_served(self):
+        image_bytes = BytesIO()
+        Image.new("RGB", (4, 4), color="green").save(image_bytes, format="PNG")
+        upload = SimpleUploadedFile(
+            "profile.png",
+            image_bytes.getvalue(),
+            content_type="image/png",
+        )
+        self.client.force_login(self.alice)
+
+        response = self.client.post(
+            reverse("edit_profile"),
+            {"bio": "Here I am", "picture": upload},
+        )
+
+        self.assertRedirects(response, reverse("profile", args=["alice"]))
+        self.alice.profile.refresh_from_db()
+        self.addCleanup(self.alice.profile.picture.delete, save=False)
+        self.assertContains(
+            self.client.get(reverse("profile", args=["alice"])),
+            self.alice.profile.picture.url,
+        )
+        image_response = self.client.get(self.alice.profile.picture.url)
+        self.assertEqual(image_response.status_code, 200)
+        self.assertEqual(image_response["Content-Type"], "image/png")
+        try:
+            image_data = b"".join(image_response.streaming_content)
+            self.assertEqual(image_data[:8], b"\x89PNG\r\n\x1a\n")
+        finally:
+            image_response.close()
+
+    def test_profile_connection_counts_link_to_correct_people(self):
+        Follow.objects.create(follower=self.alice, following=self.bob)
+        Follow.objects.create(follower=self.carol, following=self.alice)
+
+        profile_response = self.client.get(reverse("profile", args=["alice"]))
+        self.assertContains(
+            profile_response,
+            reverse("profile_followers", args=["alice"]),
+        )
+        self.assertContains(
+            profile_response,
+            reverse("profile_following", args=["alice"]),
+        )
+
+        followers_response = self.client.get(
+            reverse("profile_followers", args=["alice"])
+        )
+        self.assertContains(followers_response, "@carol")
+        self.assertNotContains(followers_response, "@bob")
+
+        following_response = self.client.get(
+            reverse("profile_following", args=["alice"])
+        )
+        self.assertContains(following_response, "@bob")
+        self.assertNotContains(following_response, "@carol")
+
     def test_login_rejects_external_redirect_destination(self):
         response = self.client.post(
             f"{reverse('login')}?next=https://example.com/",

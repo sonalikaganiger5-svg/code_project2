@@ -8,10 +8,14 @@ services:
   - type: web
     name: snapbond-web
     runtime: python
-    plan: free
+    plan: 0.5c-512mb
     buildCommand: bash ./build.sh
     startCommand: gunicorn config.wsgi:application --bind 0.0.0.0:$PORT
     healthCheckPath: /accounts/login/
+    disk:
+      name: snapbond-media
+      mountPath: /var/data
+      sizeGB: 1
     envVars:
       - key: DATABASE_URL
         fromDatabase:
@@ -25,3 +29,5 @@ services:
         value: ".onrender.com"
       - key: CSRF_TRUSTED_ORIGINS
         value: "https://*.onrender.com"
+      - key: MEDIA_ROOT
+        value: /var/data/media

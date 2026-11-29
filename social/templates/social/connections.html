@@ -1,0 +1,26 @@
+{% extends "social/base.html" %}
+{% block title %}{{ connection_title }} · Snapbond{% endblock %}
+{% block content %}
+<section class="search-page">
+  <div class="section-heading">
+    <div><p class="eyebrow">COMMUNITY</p><h1>{{ connection_title }}</h1></div>
+    <span class="heading-sparkle" aria-hidden="true">✷</span>
+  </div>
+  <div class="people-list">
+    {% for person in people %}
+      <article class="person-card card">
+        <a class="person-info" href="{% url 'profile' person.username %}">
+          {% include "social/_avatar.html" with profile=person.profile username=person.username size="small" %}
+          <span>
+            <strong>{{ person.get_full_name|default:person.username }}</strong>
+            <span class="person-username">@{{ person.username }}</span>
+          </span>
+        </a>
+      </article>
+    {% empty %}
+      <div class="empty-state card"><span class="empty-icon" aria-hidden="true">✳</span><h2>{{ empty_message }}</h2><p>Check back later.</p></div>
+    {% endfor %}
+  </div>
+  <p><a class="text-link" href="{% url 'profile' profile_user.username %}">← Back to {{ profile_user.username }}'s profile</a></p>
+</section>
+{% endblock %}

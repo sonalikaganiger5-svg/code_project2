@@ -1,13 +1,17 @@
+import mimetypes
+
 from django.contrib import messages
 from django.contrib.auth import get_user_model, login, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import AuthenticationForm
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, SuspiciousFileOperation
+from django.core.files.storage import default_storage
 from django.db.models import CharField, Count, Exists, OuterRef, Q, Value
 from django.db.models.functions import Concat
+from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from social.forms import CommentForm, PostForm, ProfileForm, RegistrationForm
 from social.models import Comment, Follow, Like, Post, Profile
@@ -150,6 +154,57 @@ def profile(request, username):
             "following_count": user.following.count(),
         },
     )
+
+
+def profile_followers(request, username):
+    profile_user = get_object_or_404(get_user_model(), username=username)
+    people = (
+        get_user_model()
+        .objects.filter(following__following=profile_user)
+        .select_related("profile")
+        .order_by("username")
+    )
+    return render(
+        request,
+        "social/connections.html",
+        {
+            "profile_user": profile_user,
+            "people": people,
+            "connection_title": f"Followers of {profile_user.username}",
+            "empty_message": "No followers yet.",
+        },
+    )
+
+
+def profile_following(request, username):
+    profile_user = get_object_or_404(get_user_model(), username=username)
+    people = (
+        get_user_model()
+        .objects.filter(followers__follower=profile_user)
+        .select_related("profile")
+        .order_by("username")
+    )
+    return render(
+        request,
+        "social/connections.html",
+        {
+            "profile_user": profile_user,
+            "people": people,
+            "connection_title": f"People followed by {profile_user.username}",
+            "empty_message": "Not following anyone yet.",
+        },
+    )
+
+
+@require_GET
+def serve_uploaded_media(request, path):
+    try:
+        uploaded_file = default_storage.open(path, "rb")
+    except (FileNotFoundError, SuspiciousFileOperation):
+        raise Http404 from None
+
+    content_type = mimetypes.guess_type(path)[0] or "application/octet-stream"
+    return FileResponse(uploaded_file, content_type=content_type)
 
 
 @login_required
