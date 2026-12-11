@@ -112,6 +112,17 @@ class SocialFeaturesTests(TestCase):
                 self.assertContains(response, "Follow")
         self.assertNotContains(response, "@carol")
 
+    def test_search_shows_a_fallback_when_a_saved_profile_image_is_missing(self):
+        self.bob.profile.picture.name = "profile_pictures/missing-qa-image.png"
+        self.bob.profile.save(update_fields=["picture"])
+
+        response = self.client.get(reverse("search_people"), {"q": "bob"})
+
+        self.assertContains(response, "data-profile-avatar")
+        self.assertContains(response, "data-avatar-fallback")
+        self.assertContains(response, "avatar-placeholder")
+        self.assertContains(response, ">B</span>")
+
     def test_user_cannot_edit_another_users_post(self):
         self.client.force_login(self.bob)
 

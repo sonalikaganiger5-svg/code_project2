@@ -1,5 +1,6 @@
 {% if profile.picture %}
-  <img class="avatar {% if size %}avatar-{{ size }}{% endif %}" src="{{ profile.picture.url }}" alt="{{ username }}'s profile picture">
+  <img class="avatar {% if size %}avatar-{{ size }}{% endif %}" src="{{ profile.picture.url }}" alt="{{ username }}'s profile picture" data-profile-avatar>
+  <span class="avatar avatar-placeholder avatar-fallback {% if size %}avatar-{{ size }}{% endif %}" aria-label="{{ username }}'s profile picture" data-avatar-fallback hidden>{{ username|first|upper }}</span>
 {% else %}
   <span class="avatar avatar-placeholder {% if size %}avatar-{{ size }}{% endif %}" aria-label="{{ username }}'s profile picture">{{ username|first|upper }}</span>
 {% endif %}

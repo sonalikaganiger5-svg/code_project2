@@ -5,6 +5,21 @@ document.addEventListener("submit", (event) => {
   }
 });
 
+document.querySelectorAll("[data-profile-avatar]").forEach((image) => {
+  const showFallback = () => {
+    image.hidden = true;
+    const fallback = image.nextElementSibling;
+    if (fallback?.hasAttribute("data-avatar-fallback")) {
+      fallback.hidden = false;
+    }
+  };
+
+  image.addEventListener("error", showFallback);
+  if (image.complete && image.naturalWidth === 0) {
+    showFallback();
+  }
+});
+
 document.querySelectorAll("[data-image-form]").forEach((form) => {
   const input = form.querySelector('input[type="file"]');
   const preview = form.querySelector("[data-image-preview]");
