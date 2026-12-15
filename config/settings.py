@@ -110,7 +110,8 @@ CLOUDINARY_URL = os.environ.get("CLOUDINARY_URL")
 
 if not DEBUG and not CLOUDINARY_URL:
     raise ImproperlyConfigured(
-        "Set CLOUDINARY_URL to enable permanent production image storage."
+        "Set CLOUDINARY_URL in the production environment to enable "
+        "permanent image storage (Render: snapbond-web > Environment)."
     )
 
 STORAGES = {

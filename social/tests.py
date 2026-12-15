@@ -1,3 +1,6 @@
+import os
+import subprocess
+import sys
 from io import BytesIO, StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -6,7 +9,7 @@ from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import Client, TestCase, override_settings
+from django.test import Client, SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from PIL import Image
 
@@ -20,6 +23,62 @@ def make_image_upload(name, color):
     image_bytes = BytesIO()
     Image.new("RGB", (4, 4), color=color).save(image_bytes, format="PNG")
     return SimpleUploadedFile(name, image_bytes.getvalue(), content_type="image/png")
+
+
+class CloudinarySettingsTests(SimpleTestCase):
+    def load_storage_backend(self, debug, cloudinary_url=None):
+        environment = os.environ.copy()
+        environment["DEBUG"] = "True" if debug else "False"
+        environment["SECRET_KEY"] = "settings-test-only-key"
+        environment.pop("DATABASE_URL", None)
+        if cloudinary_url is None:
+            environment.pop("CLOUDINARY_URL", None)
+        else:
+            environment["CLOUDINARY_URL"] = cloudinary_url
+
+        return subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "import config.settings as settings; "
+                "print(settings.STORAGES['default']['BACKEND'])",
+            ],
+            cwd=Path(__file__).resolve().parent.parent,
+            env=environment,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def test_local_development_uses_filesystem_without_cloudinary_credentials(self):
+        result = self.load_storage_backend(debug=True)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            result.stdout.strip(),
+            "django.core.files.storage.FileSystemStorage",
+        )
+
+    def test_production_uses_cloudinary_when_environment_value_is_present(self):
+        result = self.load_storage_backend(
+            debug=False,
+            cloudinary_url="test-cloudinary-configured",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            result.stdout.strip(),
+            "cloudinary_storage.storage.MediaCloudinaryStorage",
+        )
+
+    def test_production_gives_clear_error_when_cloudinary_url_is_missing(self):
+        result = self.load_storage_backend(debug=False)
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "Set CLOUDINARY_URL in the production environment",
+            result.stderr,
+        )
 
 
 class SocialFeaturesTests(TestCase):
