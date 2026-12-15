@@ -16,7 +16,7 @@
     {% endif %}
   </div>
   {% if post.body %}<p class="post-body">{{ post.body|linebreaksbr }}</p>{% endif %}
-  {% if post.image %}<img class="post-image" src="{{ post.image.url }}" alt="Image shared by {{ post.author.username }}" loading="lazy">{% endif %}
+  {% if post.image %}<img class="post-image" src="{{ post.image.url }}" alt="Photo attached to this post" loading="lazy">{% endif %}
   <div class="post-stats"><span>{{ post.like_count|default_if_none:0 }} likes</span><span>{{ post.comment_count|default_if_none:0 }} comments</span></div>
   <div class="post-actions">
     {% if user.is_authenticated %}
@@ -35,7 +35,12 @@
     {% if comments %}
       <div class="comments">
         {% for comment in comments %}
-          <p class="comment"><a href="{% url 'profile' comment.author.username %}"><strong>{{ comment.author.username }}</strong></a> {{ comment.body }}</p>
+          <p class="comment">
+            <a href="{% url 'profile' comment.author.username %}" class="comment-avatar">
+              {% include "social/_avatar.html" with profile=comment.author.profile username=comment.author.username size="small" %}
+            </a>
+            <span><a href="{% url 'profile' comment.author.username %}"><strong>{{ comment.author.username }}</strong></a> {{ comment.body }}</span>
+          </p>
         {% endfor %}
       </div>
     {% endif %}

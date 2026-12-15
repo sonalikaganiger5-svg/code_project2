@@ -64,7 +64,7 @@ def feed(request):
     posts = (
         Post.objects.filter(Q(author=request.user) | Q(author_id__in=followed_users))
         .select_related("author", "author__profile")
-        .prefetch_related("comments__author")
+        .prefetch_related("comments__author__profile")
         .annotate(
             like_count=Count("likes", distinct=True),
             comment_count=Count("comments", distinct=True),
@@ -125,7 +125,7 @@ def profile(request, username):
     posts = (
         Post.objects.filter(author=user)
         .select_related("author", "author__profile")
-        .prefetch_related("comments__author")
+        .prefetch_related("comments__author__profile")
         .annotate(
             like_count=Count("likes", distinct=True),
             comment_count=Count("comments", distinct=True),

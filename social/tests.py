@@ -1,8 +1,12 @@
-from io import BytesIO
+from io import BytesIO, StringIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.core.management import call_command
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from PIL import Image
 
@@ -10,6 +14,12 @@ from social.models import Comment, Follow, Like, Post
 
 
 User = get_user_model()
+
+
+def make_image_upload(name, color):
+    image_bytes = BytesIO()
+    Image.new("RGB", (4, 4), color=color).save(image_bytes, format="PNG")
+    return SimpleUploadedFile(name, image_bytes.getvalue(), content_type="image/png")
 
 
 class SocialFeaturesTests(TestCase):
@@ -103,6 +113,316 @@ class SocialFeaturesTests(TestCase):
         self.assertEqual(post.body, "")
         self.assertTrue(post.image.storage.exists(post.image.name))
         self.assertContains(self.client.get(reverse("feed")), post.image.url)
+        image_response = self.client.get(post.image.url)
+        self.assertEqual(image_response.status_code, 200)
+        self.assertEqual(image_response["Content-Type"], "image/png")
+        try:
+            image_data = b"".join(image_response.streaming_content)
+            self.assertEqual(image_data[:8], b"\x89PNG\r\n\x1a\n")
+        finally:
+            image_response.close()
+
+    def test_three_users_share_post_and_profile_images_across_sessions(self):
+        Follow.objects.create(follower=self.bob, following=self.alice)
+        Follow.objects.create(follower=self.carol, following=self.alice)
+        Follow.objects.create(follower=self.alice, following=self.bob)
+        Follow.objects.create(follower=self.carol, following=self.bob)
+        clients = {
+            self.alice: Client(),
+            self.bob: Client(),
+            self.carol: Client(),
+        }
+        for user, client in clients.items():
+            client.force_login(user)
+
+        response = clients[self.alice].post(
+            reverse("edit_profile"),
+            {"bio": "", "picture": make_image_upload("alice.png", "green")},
+        )
+        self.assertRedirects(response, reverse("profile", args=["alice"]))
+        self.alice.profile.refresh_from_db()
+        self.addCleanup(self.alice.profile.picture.delete, save=False)
+        alice_picture_url = self.alice.profile.picture.url
+
+        response = clients[self.alice].post(
+            reverse("create_post"),
+            {
+                "body": "Alice's shared photo",
+                "image": make_image_upload("alice-post.png", "blue"),
+            },
+        )
+        self.assertRedirects(response, reverse("feed"))
+        alice_post = Post.objects.get(author=self.alice, body="Alice's shared photo")
+        self.addCleanup(alice_post.image.delete, save=False)
+        Comment.objects.create(
+            post=alice_post,
+            author=self.alice,
+            body="A photo comment",
+        )
+
+        for user in (self.bob, self.carol):
+            with self.subTest(viewer=user.username):
+                feed_response = clients[user].get(reverse("feed"))
+                self.assertContains(feed_response, alice_post.image.url)
+                self.assertContains(feed_response, alice_picture_url, count=3)
+                self.assertContains(feed_response, "Photo attached to this post")
+                image_response = clients[user].get(alice_post.image.url)
+                self.assertEqual(image_response.status_code, 200)
+                self.assertEqual(
+                    b"".join(image_response.streaming_content)[:8],
+                    b"\x89PNG\r\n\x1a\n",
+                )
+                image_response.close()
+
+                profile_response = clients[user].get(
+                    reverse("profile", args=["alice"])
+                )
+                self.assertContains(profile_response, alice_picture_url)
+                self.assertContains(profile_response, alice_post.image.url)
+                search_response = clients[user].get(
+                    reverse("search_people"),
+                    {"q": "alice"},
+                )
+                self.assertContains(search_response, alice_picture_url)
+                following_response = clients[user].get(
+                    reverse("profile_following", args=["bob"])
+                )
+                self.assertContains(following_response, alice_picture_url)
+
+        response = clients[self.bob].post(
+            reverse("edit_profile"),
+            {"bio": "", "picture": make_image_upload("bob-old.png", "orange")},
+        )
+        self.assertRedirects(response, reverse("profile", args=["bob"]))
+        self.bob.profile.refresh_from_db()
+        old_bob_picture = self.bob.profile.picture
+        old_bob_picture_url = old_bob_picture.url
+        self.addCleanup(old_bob_picture.delete, save=False)
+        response = clients[self.bob].post(
+            reverse("edit_profile"),
+            {"bio": "", "picture": make_image_upload("bob-new.png", "yellow")},
+        )
+        self.assertRedirects(response, reverse("profile", args=["bob"]))
+        self.bob.profile.refresh_from_db()
+        self.addCleanup(self.bob.profile.picture.delete, save=False)
+        bob_picture_url = self.bob.profile.picture.url
+        self.assertNotEqual(bob_picture_url, old_bob_picture_url)
+
+        response = clients[self.bob].post(
+            reverse("create_post"),
+            {
+                "body": "Bob's shared photo",
+                "image": make_image_upload("bob-post.png", "red"),
+            },
+        )
+        self.assertRedirects(response, reverse("feed"))
+        bob_post = Post.objects.get(author=self.bob, body="Bob's shared photo")
+        self.addCleanup(bob_post.image.delete, save=False)
+
+        for user in (self.alice, self.carol):
+            with self.subTest(viewer_of_bob=user.username):
+                feed_response = clients[user].get(reverse("feed"))
+                self.assertContains(feed_response, bob_post.image.url)
+                self.assertContains(feed_response, bob_picture_url)
+                image_response = clients[user].get(bob_post.image.url)
+                self.assertEqual(image_response.status_code, 200)
+                self.assertEqual(
+                    b"".join(image_response.streaming_content)[:8],
+                    b"\x89PNG\r\n\x1a\n",
+                )
+                image_response.close()
+                profile_response = clients[user].get(reverse("profile", args=["bob"]))
+                self.assertContains(profile_response, bob_picture_url)
+                self.assertNotContains(profile_response, old_bob_picture_url)
+                following_response = clients[user].get(
+                    reverse("profile_following", args=["alice"])
+                )
+                self.assertContains(following_response, bob_picture_url)
+
+        for user, client in clients.items():
+            with self.subTest(relogin=user.username):
+                client.post(reverse("logout"))
+                login_response = client.post(
+                    reverse("login"),
+                    {"username": user.username, "password": "safe-pass-123"},
+                )
+                self.assertRedirects(login_response, reverse("feed"))
+                refreshed_feed = client.get(reverse("feed"))
+                self.assertContains(refreshed_feed, alice_post.image.url)
+                self.assertContains(refreshed_feed, alice_picture_url)
+                self.assertContains(refreshed_feed, bob_post.image.url)
+                self.assertContains(refreshed_feed, bob_picture_url)
+
+    def test_legacy_local_images_are_copied_and_database_references_updated(self):
+        with TemporaryDirectory() as media_root:
+            local_post_image = Path(media_root) / "post_images" / "legacy.png"
+            local_post_image.parent.mkdir()
+            local_post_image.write_bytes(b"legacy-post-image-bytes")
+            local_profile_image = (
+                Path(media_root) / "profile_pictures" / "legacy-profile.png"
+            )
+            local_profile_image.parent.mkdir()
+            local_profile_image.write_bytes(b"legacy-profile-image-bytes")
+            post = Post.objects.create(
+                author=self.alice,
+                body="Legacy photo",
+                image="post_images/legacy.png",
+            )
+            self.alice.profile.picture = "profile_pictures/legacy-profile.png"
+            self.alice.profile.save(update_fields=["picture"])
+
+            remote_assets = {}
+            upload_calls = []
+
+            def resource(public_id, **kwargs):
+                if public_id not in remote_assets:
+                    from cloudinary.exceptions import NotFound
+
+                    raise NotFound("missing")
+                return {"public_id": public_id}
+
+            def upload(content, public_id, **kwargs):
+                remote_assets[public_id] = content.read()
+                upload_calls.append(public_id)
+                return {"public_id": public_id}
+
+            storages = {
+                "default": {
+                    "BACKEND": "cloudinary_storage.storage.MediaCloudinaryStorage"
+                },
+                "staticfiles": {
+                    "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"
+                },
+            }
+            with override_settings(
+                CLOUDINARY_URL="test-cloud-storage-enabled",
+                MEDIA_ROOT=media_root,
+                STORAGES=storages,
+            ):
+                with patch("cloudinary.api.resource", side_effect=resource):
+                    with patch(
+                        "cloudinary.uploader.upload",
+                        side_effect=upload,
+                    ):
+                        output = StringIO()
+                        call_command(
+                            "migrate_media_to_cloudinary",
+                            stdout=output,
+                            stderr=StringIO(),
+                        )
+                        call_command(
+                            "migrate_media_to_cloudinary",
+                            stdout=output,
+                            stderr=StringIO(),
+                        )
+
+            post.refresh_from_db()
+            self.alice.profile.refresh_from_db()
+            self.assertTrue(post.image.name.startswith("media/legacy_migration/"))
+            self.assertTrue(
+                self.alice.profile.picture.name.startswith(
+                    "media/legacy_migration/"
+                )
+            )
+            self.assertEqual(len(upload_calls), 2)
+            self.assertEqual(
+                remote_assets[post.image.name],
+                b"legacy-post-image-bytes",
+            )
+            self.assertEqual(
+                remote_assets[self.alice.profile.picture.name],
+                b"legacy-profile-image-bytes",
+            )
+            self.assertIn("2 uploaded", output.getvalue())
+            self.assertIn("2 already in Cloudinary", output.getvalue())
+
+    def test_failed_legacy_upload_keeps_local_file_and_database_reference(self):
+        with TemporaryDirectory() as media_root:
+            local_image = Path(media_root) / "post_images" / "failure.png"
+            local_image.parent.mkdir()
+            local_image.write_bytes(b"keep-this-image")
+            post = Post.objects.create(
+                author=self.alice,
+                body="Upload failure",
+                image="post_images/failure.png",
+            )
+            original_name = post.image.name
+
+            def missing_resource(public_id, **kwargs):
+                from cloudinary.exceptions import NotFound
+
+                raise NotFound("missing")
+
+            from cloudinary.exceptions import Error
+
+            storages = {
+                "default": {
+                    "BACKEND": "cloudinary_storage.storage.MediaCloudinaryStorage"
+                },
+                "staticfiles": {
+                    "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"
+                },
+            }
+            with override_settings(
+                CLOUDINARY_URL="test-cloud-storage-enabled",
+                MEDIA_ROOT=media_root,
+                STORAGES=storages,
+            ):
+                with patch(
+                    "cloudinary.api.resource",
+                    side_effect=missing_resource,
+                ):
+                    with patch(
+                        "cloudinary.uploader.upload",
+                        side_effect=Error("upload unavailable"),
+                    ):
+                        with self.assertRaises(Error):
+                            call_command(
+                                "migrate_media_to_cloudinary",
+                                stdout=StringIO(),
+                                stderr=StringIO(),
+                            )
+
+            post.refresh_from_db()
+            self.assertEqual(post.image.name, original_name)
+            self.assertTrue(local_image.is_file())
+
+    def test_missing_legacy_image_is_reported_without_changing_database_reference(self):
+        from cloudinary.exceptions import NotFound
+
+        with TemporaryDirectory() as media_root:
+            post = Post.objects.create(
+                author=self.alice,
+                body="Missing legacy photo",
+                image="post_images/missing.png",
+            )
+            storages = {
+                "default": {
+                    "BACKEND": "cloudinary_storage.storage.MediaCloudinaryStorage"
+                },
+                "staticfiles": {
+                    "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"
+                },
+            }
+            output = StringIO()
+            with override_settings(
+                CLOUDINARY_URL="test-cloud-storage-enabled",
+                MEDIA_ROOT=media_root,
+                STORAGES=storages,
+            ):
+                with patch(
+                    "cloudinary.api.resource",
+                    side_effect=NotFound("missing"),
+                ):
+                    call_command(
+                        "migrate_media_to_cloudinary",
+                        stdout=StringIO(),
+                        stderr=output,
+                    )
+
+            post.refresh_from_db()
+            self.assertEqual(post.image.name, "post_images/missing.png")
+            self.assertIn("Missing legacy image: Post", output.getvalue())
 
     def test_search_matches_username_first_and_full_name(self):
         for query in ("bob", "Builder", "Bob Builder"):

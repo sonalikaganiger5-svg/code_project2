@@ -96,7 +96,8 @@ button { cursor: pointer; }
 .action-button:hover, .action-button.is-liked { color: #da6480; }
 .action-button span { font-size: 18px; }
 .comments { border-top: 1px solid #f0f1f5; padding-top: 7px; }
-.comment { margin: 8px 0; color: #626a7b; font-size: 12px; overflow-wrap: anywhere; }
+.comment { display: flex; align-items: flex-start; gap: 8px; margin: 8px 0; color: #626a7b; font-size: 12px; overflow-wrap: anywhere; }
+.comment-avatar { flex: 0 0 auto; }
 .comment a { color: var(--ink); }
 .comment-form { display: flex; align-items: center; gap: 10px; border-top: 1px solid #f0f1f5; padding-top: 11px; margin-top: 6px; }
 .comment-form input { flex: 1; min-width: 0; border: 0; outline: 0; color: var(--ink); font-size: 12px; }
