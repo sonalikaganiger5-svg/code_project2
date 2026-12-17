@@ -16,7 +16,7 @@
     {% endif %}
   </div>
   {% if post.body %}<p class="post-body">{{ post.body|linebreaksbr }}</p>{% endif %}
-  {% if post.image %}<img class="post-image" src="{{ post.image.url }}" alt="Photo attached to this post" loading="lazy">{% endif %}
+  {% if post.image %}<div class="post-image-wrap"><img class="post-image" src="{{ post.image.url }}" alt="Photo attached to this post" loading="lazy" data-post-image><p class="post-image-fallback" data-post-image-fallback hidden>This photo couldn't load. The person who posted it may need to upload it again.</p></div>{% endif %}
   <div class="post-stats"><span>{{ post.like_count|default_if_none:0 }} likes</span><span>{{ post.comment_count|default_if_none:0 }} comments</span></div>
   <div class="post-actions">
     {% if user.is_authenticated %}

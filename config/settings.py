@@ -106,13 +106,24 @@ STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_URL = "/media/"
 MEDIA_ROOT = Path(os.environ.get("MEDIA_ROOT", str(BASE_DIR / "media")))
-CLOUDINARY_URL = os.environ.get("CLOUDINARY_URL")
-
-if not DEBUG and not CLOUDINARY_URL:
-    raise ImproperlyConfigured(
-        "Set CLOUDINARY_URL in the production environment to enable "
-        "permanent image storage (Render: snapbond-web > Environment)."
-    )
+cloudinary_url = os.environ.get("CLOUDINARY_URL", "").strip()
+# Some dashboard entries were saved with the variable name copied into the
+# value (for example, "CLOUDINARY_URL=cloudinary://..."). Normalize that form
+# and only enable Cloudinary when the value is a complete Cloudinary URL.
+if cloudinary_url.startswith("CLOUDINARY_URL="):
+    cloudinary_url = cloudinary_url.split("=", 1)[1].strip()
+CLOUDINARY_URL = (
+    cloudinary_url
+    if cloudinary_url.startswith("cloudinary://") and "@" in cloudinary_url
+    else ""
+)
+if CLOUDINARY_URL:
+    os.environ["CLOUDINARY_URL"] = CLOUDINARY_URL
+else:
+    # Render's persistent disk is mounted at MEDIA_ROOT. Falling back to the
+    # filesystem keeps both image uploads and collectstatic working when the
+    # optional Cloudinary setting is absent or malformed.
+    os.environ.pop("CLOUDINARY_URL", None)
 
 STORAGES = {
     "default": {

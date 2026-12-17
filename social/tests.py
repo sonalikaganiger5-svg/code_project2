@@ -25,7 +25,7 @@ def make_image_upload(name, color):
     return SimpleUploadedFile(name, image_bytes.getvalue(), content_type="image/png")
 
 
-class CloudinarySettingsTests(SimpleTestCase):
+class MediaStorageSettingsTests(SimpleTestCase):
     def load_storage_backend(self, debug, cloudinary_url=None):
         environment = os.environ.copy()
         environment["DEBUG"] = "True" if debug else "False"
@@ -59,10 +59,10 @@ class CloudinarySettingsTests(SimpleTestCase):
             "django.core.files.storage.FileSystemStorage",
         )
 
-    def test_production_uses_cloudinary_when_environment_value_is_present(self):
+    def test_production_uses_cloudinary_when_environment_value_is_valid(self):
         result = self.load_storage_backend(
             debug=False,
-            cloudinary_url="test-cloudinary-configured",
+            cloudinary_url="CLOUDINARY_URL=cloudinary://123456789:secret@sample-cloud",
         )
 
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -71,14 +71,43 @@ class CloudinarySettingsTests(SimpleTestCase):
             "cloudinary_storage.storage.MediaCloudinaryStorage",
         )
 
-    def test_production_gives_clear_error_when_cloudinary_url_is_missing(self):
-        result = self.load_storage_backend(debug=False)
+    def test_production_uses_filesystem_storage_without_valid_cloudinary_url(self):
+        for cloudinary_url in (None, "not-a-cloudinary-url"):
+            with self.subTest(cloudinary_url=cloudinary_url):
+                result = self.load_storage_backend(
+                    debug=False,
+                    cloudinary_url=cloudinary_url,
+                )
 
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn(
-            "Set CLOUDINARY_URL in the production environment",
-            result.stderr,
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(
+                    result.stdout.strip(),
+                    "django.core.files.storage.FileSystemStorage",
+                )
+
+    def test_production_collectstatic_command_is_available_without_cloudinary(self):
+        environment = os.environ.copy()
+        environment["DEBUG"] = "False"
+        environment["SECRET_KEY"] = "settings-test-only-key"
+        environment.pop("DATABASE_URL", None)
+        environment.pop("CLOUDINARY_URL", None)
+
+        result = subprocess.run(
+            [
+                sys.executable,
+                "manage.py",
+                "collectstatic",
+                "--dry-run",
+                "--no-input",
+            ],
+            cwd=Path(__file__).resolve().parent.parent,
+            env=environment,
+            capture_output=True,
+            text=True,
+            check=False,
         )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
 
 
 class SocialFeaturesTests(TestCase):

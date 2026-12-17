@@ -10,8 +10,8 @@ services:
     runtime: python
     plan: 0.5c-512mb
     buildCommand: bash ./build.sh
-    preDeployCommand: python manage.py migrate --noinput
-    startCommand: gunicorn config.wsgi:application --bind 0.0.0.0:$PORT
+    preDeployCommand: DJANGO_SETTINGS_MODULE=config.settings python manage.py migrate --noinput
+    startCommand: DJANGO_SETTINGS_MODULE=config.settings gunicorn config.wsgi:application --bind 0.0.0.0:$PORT
     healthCheckPath: /accounts/login/
     disk:
       name: snapbond-media
